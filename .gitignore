@@ -1,3 +1,8 @@
 anomaly_score.png
 __pycache__
 features_reader.o
+FEeBPF_Kitsune/ensemble_layers.json
+FEeBPF_Kitsune/output_layer.json
+FEeBPF_Kitsune/features_mapping_pattern.txt
+FEeBPF_Kitsune/Mirai_features_newton_25.csv
+FEeBPF_Kitsune/xdp_features_ring_FE_2_csv.py

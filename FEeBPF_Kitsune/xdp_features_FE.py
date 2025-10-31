@@ -22,9 +22,9 @@ my_lambdas = 5
 # Maximum size for each autoencoder in the ensemble layer
 maxAE = 10
 # Number of instances used to learn the feature mapping
-FMgrace = 1000
+FMgrace = 5000
 # Number of instances used to train the anomaly detector
-ADgrace = 1000
+ADgrace = 50000
 # Instanciates Kitsune and its RMSE array
 RMSEs = []
 # The number of features aspected
@@ -193,14 +193,10 @@ iface = "enp2s0f0np0"  # Dedicated network interface
 b.attach_xdp(dev=iface, fn=fn, flags=0)
 
 print("Attached BPF to interface: %s" % iface)
-ring = b.get_table("packet_and_features_ring")
-
-ring.open_ring_buffer(callback)
-print("Ring buffer is open!")
 
 try:
     while True:
-        time.sleep(1000000)
+        time.sleep(1000000) # it's just to keep alive the eBPF program
  
 
 except Exception as e:

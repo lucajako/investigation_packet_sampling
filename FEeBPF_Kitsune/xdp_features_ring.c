@@ -17,9 +17,14 @@
 //#include <linux/pkt_cls.h>  // to handle the Traffic Control hooking
 #include </usr/src/linux-hwe-6.8-headers-6.8.0-52/include/uapi/linux/limits.h>
 //#include <uapi/linux/limits.h>
-
+//#include </usr/src/linux-headers-6.8.0-52-generic/tools/bpf/resolve_btfids/libbpf/include/bpf/bpf.h>
+//#include </usr/include/bpf/bpf.h>
 #include "my_datatype.h"   // my library
 //#include </usr/include/bpf/bpf_helpers.h>
+
+#define ITERATIONS 25
+
+//#define jakoSquareRoot(a, b, sign) {unsigned long n = 0; n = sign == 0 ? (a < b ? (b - a) : (a - b)) : (((a + b) < a || (a + b) < b) ? (ULONG_MAX) : (a + b)); if (n == 0) return 0; unsigned long guess = n >> 1; unsigned long next_guess = 0; for (int i = 0; i < ITERATIONS && guess != 0; i++) { next_guess = (guess + n / guess) >> 1; guess = next_guess;}}
 
 //IPv4 -> 4 bytes
 //IPv6 -> 16 bytes
@@ -65,7 +70,7 @@ BPF_RINGBUF_OUTPUT(packet_and_features_ring, 1);
 \***********************/
 
 // Newton square root approximation to compute statistics
-static unsigned long squareRoot(unsigned long a, unsigned long b, short sign) {
+static __always_inline unsigned long squareRoot(unsigned long a, unsigned long b, short sign) {
 
     unsigned long n = 0;
 
@@ -83,14 +88,17 @@ static unsigned long squareRoot(unsigned long a, unsigned long b, short sign) {
     unsigned long next_guess = 0;
 
     // 25 is a good approximation with the range with are taking into account
-    for (int i = 0; i < 25 && guess != 0; i++) {
+    for (int i = 0; i < ITERATIONS && guess != 0; i++) {
 
-        next_guess = (guess + n / guess) >> 1;
+        next_guess = (guess + (unsigned long) (n / guess)) >> 1;
 
         if (next_guess >= guess)
             break;
 
         guess = next_guess; 
+
+        //if (guess == 0) //here, the BCC compiler crash!!
+            //return 0;
     }
 
     return guess;
@@ -190,7 +198,7 @@ int xdp_ingress(struct xdp_md *ctx){
     /*******************\
     |   PARSING PHASE   |
     \*******************/
-
+    //bpf_trace_printk("INIZIO\n");
     // The index key for not-overloading-stack arrays
     int key = 0;
 
@@ -224,9 +232,10 @@ int xdp_ingress(struct xdp_md *ctx){
     // data_end has to be void * because at the beginning
     // it's not possible to anticipate the exact size of the pkt
     // and as consequence, the pkt type
-    if ((void *)(my_pointers->eth + 1) > data_end)
+    if ((void *)(my_pointers->eth + 1) > data_end){
+        bpf_trace_printk("ETH malformattato\n");
         return XDP_DROP;
-
+    }
     // Pointer used to reduce the pointers on the stack
     // because the calls like "my_pointers->eth->h_source" are not working well
     void * multipurpose_pointer = my_pointers->eth;
@@ -240,9 +249,10 @@ int xdp_ingress(struct xdp_md *ctx){
         
         my_pointers->iph = data + sizeof(struct ethhdr);
 
-        if ((void *)(my_pointers->iph + 1) > data_end)
+        if ((void *)(my_pointers->iph + 1) > data_end){
+            bpf_trace_printk("IP malformattato\n");
             return XDP_DROP;
-
+        }
         multipurpose_pointer = my_pointers->iph;
         my_final_package->my_packet.src_ip.v4 = ((struct iphdr *) multipurpose_pointer)->saddr;
         my_final_package->my_packet.dst_ip.v4 = ((struct iphdr *) multipurpose_pointer)->daddr;
@@ -364,7 +374,7 @@ int xdp_ingress(struct xdp_md *ctx){
     bpf_trace_printk("Source MAC: %02x:%02x:%02x\n", my_packet->src_mac[3], my_packet->src_mac[4], my_packet->src_mac[5]);
     */
 
-
+    //bpf_trace_printk("Pacchetto OK\n");
 
     /****************\
     |   KEYS PHASE   |
@@ -469,7 +479,7 @@ int xdp_ingress(struct xdp_md *ctx){
 
     }
     
-
+    //bpf_trace_printk("Chiavi ok\n");
 
     /*****************************************\
     |   DUMPED INCREMENTAL STATISTICS PHASE   |
@@ -754,7 +764,7 @@ int xdp_ingress(struct xdp_md *ctx){
         }
     }
 
-
+    //bpf_trace_printk("DUMPED phase OK\n");
 
     /*********************\
     |    FEATURE PHASE    |
@@ -771,8 +781,10 @@ int xdp_ingress(struct xdp_md *ctx){
     my_mean_and_std_dev->std_dev_i = 0;
     my_mean_and_std_dev->std_dev_j = 0;
 
-    if (packet_number == NULL)
-        return XDP_DROP;
+    //if (packet_number == NULL)
+    //    return XDP_DROP;
+
+    //bpf_trace_printk("Feature phase 1 ok\n");
 
     if (my_final_package == NULL)
         return XDP_DROP;
@@ -795,6 +807,8 @@ int xdp_ingress(struct xdp_md *ctx){
             );
     }
 
+    //bpf_trace_printk("Feature computation MAC-IP ok\n");
+
       // --------------------------------------------------------------------- \\
      // ------------- FEATURES COMPUTATION for CHANNEL JITTER MAP ------------- \\
     // ------------------------------------------------------------------------- \\
@@ -811,6 +825,8 @@ int xdp_ingress(struct xdp_md *ctx){
                 0
             );
     }
+
+    //bpf_trace_printk("Feature computation JITTER ok\n");
 
       // --------------------------------------------------------------------- \\
      // ----------------- FEATURES COMPUTATION for SOCKET MAP ----------------- \\
@@ -909,10 +925,10 @@ int xdp_ingress(struct xdp_md *ctx){
             else {
                 my_final_package->my_features.packet_features[i].socket_2D.corr_coeff = (my_final_package->my_features.packet_features[i].socket_2D.aprx_cov * 100000) / (my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_j);
                 
-                if (my_final_package->my_features.packet_features[i].socket_2D.corr_coeff > 100000)
-                    my_final_package->my_features.packet_features[i].socket_2D.corr_coeff = 100000;
+                //if (my_final_package->my_features.packet_features[i].socket_2D.corr_coeff > 100000)
+                //    my_final_package->my_features.packet_features[i].socket_2D.corr_coeff = 100000;
 
-                else if (my_final_package->my_features.packet_features[i].socket_2D.corr_coeff < -100000)
+                if (my_final_package->my_features.packet_features[i].socket_2D.corr_coeff < -100000)
                     my_final_package->my_features.packet_features[i].socket_2D.corr_coeff = -100000;
                 
             }
@@ -934,6 +950,8 @@ int xdp_ingress(struct xdp_md *ctx){
         }
     }
 
+    //bpf_trace_printk("Feature computation SOCKET ok\n");
+
       // --------------------------------------------------------------------- \\
      // ---------------- FEATURES COMPUTATION for CHANNEL MAP ----------------- \\
     // ------------------------------------------------------------------------- \\
@@ -947,6 +965,8 @@ int xdp_ingress(struct xdp_md *ctx){
     if (channel_dsi_fd == NULL)
         return XDP_DROP;
     
+    //bpf_trace_printk("Feature computation CHANNEL 1 ok\n");
+
     for (int i = 0; i < LAMBDAS; i++) {
 
         if (no_stream_j)
@@ -1025,14 +1045,17 @@ int xdp_ingress(struct xdp_md *ctx){
         else {
             my_final_package->my_features.packet_features[i].channel_2D.corr_coeff = (my_final_package->my_features.packet_features[i].channel_2D.aprx_cov * 100000) / (my_mean_and_std_dev->std_dev_i * my_mean_and_std_dev->std_dev_j);
             
-            if (my_final_package->my_features.packet_features[i].channel_2D.corr_coeff > 100000)
-                my_final_package->my_features.packet_features[i].channel_2D.corr_coeff = 100000;
+            //if (my_final_package->my_features.packet_features[i].channel_2D.corr_coeff > 100000)
+            //    my_final_package->my_features.packet_features[i].channel_2D.corr_coeff = 100000
 
-            else if (my_final_package->my_features.packet_features[i].channel_2D.corr_coeff < -100000)
+            if (my_final_package->my_features.packet_features[i].channel_2D.corr_coeff < -100000)
                 my_final_package->my_features.packet_features[i].channel_2D.corr_coeff = -100000;
+
             
         }
     }
+
+    //bpf_trace_printk("Feature computation phase ok\n");
 
     struct packet_infos_and_features_t *entry = packet_and_features_ring.ringbuf_reserve(sizeof(struct packet_infos_and_features_t));
 
@@ -1048,5 +1071,8 @@ int xdp_ingress(struct xdp_md *ctx){
     //if (packet_number->counter % 1000000 == 0)
     //    bpf_trace_printk("Counter: %d\n", packet_number->counter);
     
+    //bpf_trace_printk("FINITO\n");
+    unsigned long final_time = bpf_ktime_get_ns() - my_final_package->my_packet.timestamp;
+    bpf_trace_printk("TEMPO TOTALE: %ld", final_time);
     return XDP_PASS;   // We don't care about the packet
 }

@@ -80,7 +80,7 @@ struct packet_infos_and_features_t {
     struct all_packet_features_t my_features;
 };
 
-static struct packet_infos_and_features_t my_info_feature;
+struct packet_infos_and_features_t my_info_feature;
 
 // Callback function to handle the upcoming event
 static int handle_event(void *ctx, void *data, size_t data_sz) {
@@ -98,7 +98,7 @@ static int handle_event(void *ctx, void *data, size_t data_sz) {
 int main() {
 
     // mad id to be inserted every time the eBPF program is rerun
-    int map_id = 44; // sudo bpftool map show | grep ringbuf
+    int map_id = 5; // sudo bpftool map show | grep ringbuf
     int map_fd = -1;
     struct ring_buffer *rb;
 

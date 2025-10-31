@@ -19,9 +19,9 @@ my_lambdas = 5
 # Maximum size for each autoencoder in the ensemble layer
 maxAE = 10
 # Number of instances used to learn the feature mapping
-FMgrace = 1000
+FMgrace = 5000
 # Number of instances used to train the anomaly detector
-ADgrace = 1000
+ADgrace = 50000
 # Instanciates Kitsune and its RMSE array
 RMSEs = []
 # The number of features aspected
