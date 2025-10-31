@@ -1072,7 +1072,8 @@ int xdp_ingress(struct xdp_md *ctx){
     //    bpf_trace_printk("Counter: %d\n", packet_number->counter);
     
     //bpf_trace_printk("FINITO\n");
-    unsigned long final_time = bpf_ktime_get_ns() - my_final_package->my_packet.timestamp;
+    unsigned long original_time = my_final_package->my_packet.timestamp;
+    unsigned long final_time = bpf_ktime_get_ns() - original_time;
     bpf_trace_printk("TEMPO TOTALE: %ld", final_time);
     return XDP_PASS;   // We don't care about the packet
 }
